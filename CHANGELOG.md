@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.0.3](https://github.com/Elfsquad/gltfjsx/compare/v7.0.2...v7.0.3) (2026-12-08)
+
+
+### Bug Fixes
+
+* **EL-4799:** print glTF names into model.jsx as literals, never as code ([#24](https://github.com/Elfsquad/gltfjsx/issues/24)) ([ed1fcb6](https://github.com/Elfsquad/gltfjsx/commit/ed1fcb6eac94727899801417a2aa1b0d34c7848e))
+
 ## [7.0.2](https://github.com/Elfsquad/gltfjsx/compare/v7.0.1...v7.0.2) (2026-11-05)
 
 
