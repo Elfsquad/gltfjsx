@@ -129,7 +129,8 @@ async function parse(
         // getInfo() looks the key up as uuid + material.name: a mesh without a material gets 'undefined'
         const key = child.geometry.uuid + child.material?.name
         if (!duplicates.geometries[key]) {
-          let name = (child.name || 'Part').replace(/[^a-zA-Z]/g, '')
+          // `<instances.Name>`: letters only, so a name without any (an SVF dbId) is a Part.
+          let name = child.name.replace(/[^a-zA-Z]/g, '') || 'Part'
           name = name.charAt(0).toUpperCase() + name.slice(1)
           duplicates.geometries[key] = {
             count: 1,
