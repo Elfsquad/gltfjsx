@@ -25,6 +25,8 @@ const NAMES: Record<string, string> = {
   braces: '{pwn()}',
   'angle brackets': '<group />',
   ampersand: 'Nut & Bolt',
+  'ampersand before a semicolon': 'R&D; A&B',
+  'numeric entity text': 'a&#65;b&#x42;',
   'entity text': 'a&amp;b&quot;c',
   nul: 'a\u0000b',
   empty: '',
