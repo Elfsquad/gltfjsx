@@ -220,6 +220,15 @@ test('--instance with types prints a typed Instances context; meshes without mat
   assert.match(out, /<mesh geometry=\{nodes\.Loose\.geometry\}/)
 })
 
+test('--instance names the instance of a mesh whose name has no letters Part', async () => {
+  const geometry = box()
+  const material = mat('Steel')
+  const scene = group('Root', mesh('4711', { geometry, material }), mesh('4712', { geometry, material }))
+  const out = await run(scene, { instance: true, keepnames: true })
+  assert.match(out, /Part: nodes\['4711'\]/)
+  assert.equal(out.match(/<instances\.Part name="471[12]"/g)!.length, 2)
+})
+
 test('--exportdefault exports the model as default', async () => {
   assert.match(await run(mesh('Box'), { exportdefault: true }), /export default function Model/)
 })

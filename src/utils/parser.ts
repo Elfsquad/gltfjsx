@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import * as prettier from 'prettier'
 import babelParser from 'prettier/plugins/babel'
 import isVarName from './isVarName.ts'
+import { commentText, jsData, jsString, jsxAttribute } from './literals.ts'
 import createUniqueName from './uniqueName.ts'
 
 export interface ParseOptions {
@@ -81,14 +82,7 @@ async function parse(
   // Wrap scene in a GLTF Structure
   const gltf = ('isObject3D' in input ? { scene: input, animations: [], parser: { json: {} } } : input) as Structure
 
-  // `url` (the CLI's --url) is used verbatim, quoted as a JS string, so the model loads from exactly
-  // that URL. Without it the URL is derived from fileName as before.
-  // Single-quoted, as prettier prints it, so the JSX left unformatted by --formatlimit (G6) loads
-  // `useGLTF('<url>')` in the same form.
-  const urlLiteral =
-    options.url !== undefined
-      ? `'${JSON.stringify(options.url).slice(1, -1).replace(/\\"/g, '"').replace(/'/g, "\\'")}'`
-      : `'${(fileName.toLowerCase().startsWith('http') ? '' : '/') + fileName}'`
+  const urlLiteral = jsString(options.url ?? (fileName.toLowerCase().startsWith('http') ? '' : '/') + fileName)
   const animations = gltf.animations
   const hasAnimations = animations.length > 0
 
@@ -129,12 +123,11 @@ async function parse(
         // getInfo() looks the key up as uuid + material.name: a mesh without a material gets 'undefined'
         const key = child.geometry.uuid + child.material?.name
         if (!duplicates.geometries[key]) {
-          let name = (child.name || 'Part').replace(/[^a-zA-Z]/g, '')
-          name = name.charAt(0).toUpperCase() + name.slice(1)
+          const name = instanceComponentName(child.name)
           duplicates.geometries[key] = {
             count: 1,
             name: uniqueName(name),
-            node: 'nodes' + sanitizeName(child.name),
+            node: 'nodes' + memberAccess(child.name),
           }
         } else {
           duplicates.geometries[key]!.count++
@@ -151,11 +144,18 @@ async function parse(
     }
   }
 
+  function instanceComponentName(meshName: string) {
+    const letters = meshName.replace(/[^a-zA-Z]/g, '') || 'Part'
+    return letters.charAt(0).toUpperCase() + letters.slice(1)
+  }
+
   const hasInstances = (options.instance || options.instanceall) && Object.keys(duplicates.geometries).length > 0
 
-  function sanitizeName(name: string) {
-    return isVarName(name) ? `.${name}` : `['${name}']`
+  function memberAccess(name: string) {
+    return isVarName(name) ? `.${name}` : `[${jsString(name)}]`
   }
+
+  const typeKey = (name: string) => (isVarName(name) ? name : `[${jsString(name)}]`)
 
   const rNbr = (number: number) => {
     return parseFloat(number.toFixed(Math.round(options.precision || 2)))
@@ -186,7 +186,7 @@ async function parse(
     let animationTypes = ''
     if (animations.length) {
       animationTypes = `\n
-  type ActionName = ${animations.map((clip) => `"${clip.name}"`).join(' | ')};
+  type ActionName = ${animations.map((clip) => jsString(clip.name, '"')).join(' | ')};
 
   interface GLTFAction extends THREE.AnimationClip { name: ActionName }\n`
     }
@@ -200,11 +200,11 @@ async function parse(
 
     return `\n${animationTypes}\ntype GLTFResult = GLTF & {
     nodes: {
-      ${meshes.map(({ name, type }) => (isVarName(name) ? name : `['${name}']`) + ': THREE.' + type).join(',')}
-      ${bones.map(({ name, type }) => (isVarName(name) ? name : `['${name}']`) + ': THREE.' + type).join(',')}
+      ${meshes.map(({ name, type }) => typeKey(name) + ': THREE.' + type).join(',')}
+      ${bones.map(({ name, type }) => typeKey(name) + ': THREE.' + type).join(',')}
     }
     materials: {
-      ${materials.map(({ name, type }) => (isVarName(name) ? name : `['${name}']`) + ': THREE.' + type).join(',')}
+      ${materials.map(({ name, type }) => typeKey(name) + ': THREE.' + type).join(',')}
     }
     animations: GLTFAction[]
   }\n${contextType}`
@@ -246,7 +246,7 @@ async function parse(
 
       // Write out materials
       if (obj.material && !obj.isInstancedMesh) {
-        if (obj.material.name) result += `material={materials${sanitizeName(obj.material.name)}} `
+        if (obj.material.name) result += `material={materials${memberAccess(obj.material.name)}} `
         else result += `material={${node}.material} `
       }
 
@@ -295,14 +295,14 @@ async function parse(
       }
     }
     if (options.meta && obj.userData && Object.keys(obj.userData).length)
-      result += `userData={${JSON.stringify(obj.userData)}} `
+      result += `userData={${jsData(obj.userData)}} `
 
     return result
   }
 
   function getInfo(obj: SceneObject) {
     let type = getType(obj)
-    let node = 'nodes' + sanitizeName(obj.name)
+    let node = 'nodes' + memberAccess(obj.name)
     let instanced =
       (options.instance || options.instanceall) &&
       obj.geometry &&
@@ -451,7 +451,7 @@ async function parse(
     } else {
       if (obj.isInstancedMesh) {
         const geo = `${node}.geometry`
-        const mat = obj.material!.name ? `materials${sanitizeName(obj.material!.name)}` : `${node}.material`
+        const mat = obj.material!.name ? `materials${memberAccess(obj.material!.name)}` : `${node}.material`
         type = 'instancedMesh'
         result = `<instancedMesh args={[${geo}, ${mat}, ${!obj.count ? `${node}.count` : obj.count}]} `
       } else {
@@ -462,7 +462,8 @@ async function parse(
     }
 
     // Include names when output is uncompressed or morphTargetDictionaries are present
-    if (obj.name.length && (options.keepnames || obj.morphTargetDictionary || animated)) result += `name="${obj.name}" `
+    if (obj.name.length && (options.keepnames || obj.morphTargetDictionary || animated))
+      result += `name=${jsxAttribute(obj.name)} `
 
     const oldResult = result
     result += handleProps(obj)
@@ -542,11 +543,11 @@ async function parse(
   } catch (e) {
     throw new Error('Error while parsing glTF: ' + (e as Error).message, { cause: e })
   }
-  const header = `/*
-${options.header ? options.header : 'Auto-generated by: https://github.com/pmndrs/gltfjsx'} ${
+  const headerText = `${options.header ? options.header : 'Auto-generated by: https://github.com/pmndrs/gltfjsx'} ${
     options.size ? `\nFiles: ${options.size}` : ''
   }
-${parseExtras(gltf.parser.json.asset && gltf.parser.json.asset.extras)}*/`
+${parseExtras(gltf.parser.json.asset && gltf.parser.json.asset.extras)}`
+  const header = `/*\n${commentText(headerText)}*/`
   const hasPrimitives = scene.includes('<primitive')
   const result = `${options.types ? `\nimport * as THREE from 'three'` : ''}
         import React from 'react'${hasPrimitives ? '\nimport { useGraph } from "@react-three/fiber"' : ''}
