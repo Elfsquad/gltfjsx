@@ -1,14 +1,10 @@
-// Compiles a generated module and runs it in a node:vm context with stub React, drei, fiber and
-// three-stdlib, recording what the module reads at run time. The stubs touch neither the network
-// nor the file system. A name that escaped into code calls the context's `pwn()`.
 import vm from 'node:vm'
 import ts from '@typescript/typescript6'
 
 export interface Evaluation {
   payloadRan: boolean
-  // The `name` prop of every element, children before their parent.
   names: string[]
-  // Every key read from `materials` and `nodes`, and every URL passed to useGLTF().
+  userData: unknown[]
   materials: string[]
   nodes: string[]
   urls: string[]
@@ -29,7 +25,7 @@ export function compile(source: string, { tsx = false } = {}): string {
 
 export function evaluate(source: string, { tsx = false } = {}): Evaluation {
   const js = compile(source, { tsx })
-  const result: Evaluation = { payloadRan: false, names: [], materials: [], nodes: [], urls: [] }
+  const result: Evaluation = { payloadRan: false, names: [], userData: [], materials: [], nodes: [], urls: [] }
   const recorder = (keys: string[]) =>
     new Proxy({}, { get: (_, key) => (typeof key === 'string' && keys.push(key), {}) })
   const nodes = recorder(result.nodes)
@@ -37,6 +33,7 @@ export function evaluate(source: string, { tsx = false } = {}): Evaluation {
   const React = {
     createElement(type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) {
       if (props && 'name' in props) result.names.push(props.name as string)
+      if (props && 'userData' in props) result.userData.push(props.userData)
       return { type, props, children }
     },
     createContext: () => ({ Provider: 'Provider' }),

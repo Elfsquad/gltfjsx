@@ -1,5 +1,3 @@
-// EL-4799: names from the glTF are data. Converted with forge-convert-server's options, a quote
-// in a name must not break model.jsx, and a crafted name must not run when the module does.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
@@ -8,13 +6,12 @@ import { evaluate } from './module-sandbox.ts'
 
 const URL = 'https://example.invalid/gltfmodels/0f1e2d3c/model.gltf'
 
-function convert({ group, mesh, material }: { group: string; mesh: string; material: string }) {
+function convertAsConvertSvf({ group, mesh, material }: { group: string; mesh: string; material: string }) {
   const gltf = triangleGltf()
   gltf.nodes[0]!.name = group
   gltf.nodes[1]!.name = mesh
   gltf.materials[0]!.name = material
   const dir = tempDir()
-  // As bin/convert-svf runs it.
   return run([
     writeModel(dir, 'model.gltf', gltf),
     '--console',
@@ -38,7 +35,7 @@ const loaded = THREE.PropertyBinding.sanitizeNodeName
 
 test('a quote in a material or node name converts, and is read back as that name', () => {
   const names = { group: "Frame 'B'", mesh: "Bolt 'M8'", material: "Steel 'A'" }
-  const r = convert(names)
+  const r = convertAsConvertSvf(names)
   assert.equal(r.code, 0, r.stderr)
   const run = evaluate(r.stdout)
   assert.ok(run.materials.includes(names.material), JSON.stringify(run.materials))
@@ -48,7 +45,7 @@ test('a quote in a material or node name converts, and is read back as that name
 
 test('a crafted material or node name does not run when the module is evaluated', () => {
   const names = { group: 'a"x={pwn()}y="', mesh: "n'+pwn()+'", material: "x']+pwn()+['" }
-  const r = convert(names)
+  const r = convertAsConvertSvf(names)
   assert.equal(r.code, 0, r.stderr)
   const run = evaluate(r.stdout)
   assert.equal(run.payloadRan, false, r.stdout)
